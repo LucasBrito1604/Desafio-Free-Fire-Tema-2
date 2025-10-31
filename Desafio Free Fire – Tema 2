@@ -1,0 +1,133 @@
+/* freefire.c
+   Simplified Free Fire-like simulation: players, weapons, kill events.
+   Compile: gcc freefire.c -o freefire && ./freefire
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define HASH_SIZE 31
+
+typedef struct Player {
+    int id;
+    char name[32];
+    int hp;
+    struct Player *next;
+} Player;
+
+typedef struct Weapon {
+    char name[32];
+    int damage;
+    struct Weapon *next;
+} Weapon;
+
+typedef struct WeaponBucket {
+    Weapon *head;
+} WeaponBucket;
+
+WeaponBucket weapons[HASH_SIZE];
+Player *players = NULL;
+
+unsigned int hash_str(const char *s) {
+    unsigned int h = 0;
+    while (*s) h = (h * 131) + (unsigned char)(*s++);
+    return h % HASH_SIZE;
+}
+
+void add_weapon(const char *name, int dmg) {
+    unsigned int h = hash_str(name);
+    Weapon *w = malloc(sizeof(Weapon));
+    strcpy(w->name, name);
+    w->damage = dmg;
+    w->next = weapons[h].head;
+    weapons[h].head = w;
+}
+
+Weapon* get_weapon(const char *name) {
+    unsigned int h = hash_str(name);
+    Weapon *cur = weapons[h].head;
+    while (cur) {
+        if (strcmp(cur->name, name) == 0) return cur;
+        cur = cur->next;
+    }
+    return NULL;
+}
+
+void add_player(int id, const char *name) {
+    Player *p = malloc(sizeof(Player));
+    p->id = id;
+    strncpy(p->name, name, 31);
+    p->name[31] = 0;
+    p->hp = 100;
+    p->next = players;
+    players = p;
+}
+
+Player* find_player(int id) {
+    Player *cur = players;
+    while (cur) {
+        if (cur->id == id) return cur;
+        cur = cur->next;
+    }
+    return NULL;
+}
+
+void simulate_kill(int attacker_id, int victim_id, const char *weapon_name) {
+    Player *att = find_player(attacker_id);
+    Player *vic = find_player(victim_id);
+    Weapon *w = get_weapon(weapon_name);
+    if (!att || !vic || !w) {
+        printf("Evento inválido (att=%p vic=%p w=%p)\n", (void*)att, (void*)vic, (void*)w);
+        return;
+    }
+    vic->hp -= w->damage;
+    printf("%s ataca %s com %s (-%d HP). %s HP=%d\n",
+           att->name, vic->name, w->name, w->damage, vic->name, vic->hp);
+    if (vic->hp <= 0) {
+        printf("%s foi eliminado por %s!\n", vic->name, att->name);
+    }
+}
+
+void print_players() {
+    printf("Players:\n");
+    Player *c = players;
+    while (c) {
+        printf("  ID %d - %s (HP=%d)\n", c->id, c->name, c->hp);
+        c = c->next;
+    }
+}
+
+int main() {
+    srand(time(NULL));
+    // init weapons
+    add_weapon("UMP", 30);
+    add_weapon("AK", 40);
+    add_weapon("Pistol", 15);
+    add_weapon("Sniper", 90);
+    // add players
+    add_player(1, "Alpha");
+    add_player(2, "Bravo");
+    add_player(3, "Charlie");
+    add_player(4, "Delta");
+
+    print_players();
+    printf("\nSimulando eventos:\n");
+    simulate_kill(1,2,"AK");
+    simulate_kill(3,2,"Pistol");
+    simulate_kill(4,1,"Sniper");
+    simulate_kill(1,3,"UMP");
+    simulate_kill(1,3,"UMP"); // possivel eliminar
+
+    printf("\nEstado final:\n");
+    print_players();
+
+    // free memory (weapons & players)
+    for (int i=0;i<HASH_SIZE;i++) {
+        Weapon *w = weapons[i].head;
+        while (w) { Weapon *t = w; w = w->next; free(t); }
+    }
+    while (players) { Player *t = players; players = players->next; free(t); }
+    return 0;
+}
